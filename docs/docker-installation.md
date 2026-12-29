@@ -76,3 +76,34 @@ OAuth client secrets belong to the MCP client, not Host MCP.
 For logs, pull, updates and down, use the same Compose files and project name
 as for up. Download the matching assets when updating, review .env changes,
 then pull and recreate. Only use down -v to intentionally delete the workspace.
+
+## Updating an existing release
+
+Release Compose files pin the Host MCP image to the selected release.
+Running pull alone with an old bundle does not select a new release.
+
+Download the new release Compose assets into a separate staging directory.
+Compare them with the deployed files, back up the existing Compose files
+and .env securely, and review new env.example keys without replacing .env.
+Keep the existing project directory, project name, volume names and ingress
+overlay. Replace the reviewed Compose files in that directory.
+
+For example, for the bundled Traefik and Cloudflared profile (use the same
+project name and file flags as the original installation):
+
+```sh
+docker compose -f compose.yaml -f compose.traefik-cloudflared.yaml config --quiet
+docker compose -f compose.yaml -f compose.traefik-cloudflared.yaml pull
+docker compose -f compose.yaml -f compose.traefik-cloudflared.yaml up -d
+docker compose -f compose.yaml -f compose.traefik-cloudflared.yaml ps
+```
+
+For a Host MCP-only update, after reviewing the new base Compose file,
+use pull host-mcp and up -d --no-deps host-mcp with the same flags.
+Verify the public MCP connection after recreation. Do not run down -v.
+Existing workspace data and .env are retained; active command sessions
+are lost on container replacement. Use an independent management connection.
+
+For manual rollback restore the previous Compose files and compatible .env,
+then pull and up -d with the original project and overlay. No automatic
+rollback or data migration is provided.

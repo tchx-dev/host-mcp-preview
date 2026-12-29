@@ -70,3 +70,35 @@ for profile in standalone traefik cloudflared traefik-cloudflared ngrok; do
   test ! -e "$HOME/.local/bin/host-mcp"
   test ! -e "$XDG_CONFIG_HOME/systemd/user/host-mcp.service"
 done
+
+# Update from a prior bundle without .env or provider downloads.
+for profile in binary standalone traefik cloudflared traefik-cloudflared ngrok; do
+  rm -f "$XDG_CONFIG_HOME/host-mcp/config.env"
+  cp env.example .env
+  sed -i "s/INSTALL_PROFILE=binary/INSTALL_PROFILE=$profile/;s/^CLOUDFLARED_TUNNEL_TOKEN=.*/CLOUDFLARED_TUNNEL_TOKEN=test/;s/^NGROK_AUTHTOKEN=.*/NGROK_AUTHTOKEN=test/" .env
+  ./install.sh
+  cp host-mcp "$tmp/original"
+  printf '\nupdated bundle\n' >> host-mcp
+  rm .env
+  cp -a "$XDG_CONFIG_HOME" "$tmp/config-before"
+  : > "$MOCK_LOG"
+  if [[ $profile != binary ]]; then
+    touch "$MOCK_FAIL"
+    if ./install.sh --update; then exit 1; fi
+    test -f "$XDG_STATE_HOME/host-mcp/update-restart-required"
+    rm "$MOCK_FAIL"
+  fi
+  ./install.sh --update
+  cmp host-mcp "$HOME/.local/bin/host-mcp"
+  diff -r "$tmp/config-before" "$XDG_CONFIG_HOME"
+  rm -rf "$tmp/config-before"
+  if grep -E 'restart host-mcp-|daemon-reload' "$MOCK_LOG"; then exit 1; fi
+  : > "$MOCK_LOG"
+  ./install.sh --update
+  if grep restart "$MOCK_LOG"; then exit 1; fi
+  mv "$tmp/original" host-mcp
+  ./install.sh --update
+  cmp host-mcp "$HOME/.local/bin/host-mcp"
+  ./uninstall.sh --purge
+done
+if ./install.sh --update; then echo "Expected missing installation" >&2; exit 1; fi

@@ -27,5 +27,5 @@ for f in "${files[@]}"; do
   esac
 done
 if [[ $(head -n1 "$manifest") != binary ]]; then systemctl --user daemon-reload; fi
-rm -f -- "$manifest" "$state/restart-required" "$share/uninstall.sh"
+rm -f -- "$manifest" "$state/restart-required" "$state/update-restart-required" "$share/uninstall.sh"
 echo "Uninstalled managed resources; user data preserved."

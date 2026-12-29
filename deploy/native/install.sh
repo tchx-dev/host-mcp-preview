@@ -4,7 +4,23 @@ umask 077
 die(){ echo "$*" >&2; exit 1; }
 [[ $(id -u) != 0 ]] || die "Run as the target non-root user"
 cd -- "$(dirname -- "$0")"
-[[ -f .env && -x host-mcp ]] || die "Extract the release package and copy env.example to .env"
+[[ -x host-mcp ]] || die "Extract the release package first"
+mode=${1:-install}
+[[ $# -le 1 && ( $mode == install || $mode == --update ) ]] || die "Usage: install.sh [--update]"
+bin=$HOME/.local/bin
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/host-mcp
+units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+share=${XDG_DATA_HOME:-$HOME/.local/share}/host-mcp
+state=${XDG_STATE_HOME:-$HOME/.local/state}/host-mcp
+mkdir -p "$bin" "$conf" "$share" "$state"
+exec 9>"$state/lock"; flock -n 9 || die "Another installation is running"
+manifest=$state/installation.env
+if [[ $mode == --update ]]; then
+  [[ -f $manifest && ! -L $manifest ]] || die "No managed installation"
+  profile=$(head -n1 "$manifest")
+  [[ ! -e $state/restart-required ]] || die "Finish the previous installation before updating"
+else
+[[ -f .env ]] || die "Extract the release package and copy env.example to .env"
 declare -A cfg
 while IFS= read -r line || [[ -n $line ]]; do
   [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
@@ -16,14 +32,13 @@ while IFS= read -r line || [[ -n $line ]]; do
 done < .env
 profile=${cfg[INSTALL_PROFILE]:-binary}
 case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|ngrok) ;; *) die "Unknown profile";; esac
-bin=$HOME/.local/bin
-conf=${XDG_CONFIG_HOME:-$HOME/.config}/host-mcp
-units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-share=${XDG_DATA_HOME:-$HOME/.local/share}/host-mcp
-state=${XDG_STATE_HOME:-$HOME/.local/state}/host-mcp
-mkdir -p "$bin" "$conf" "$share" "$state"
-exec 9>"$state/lock"; flock -n 9 || die "Another installation is running"
-manifest=$state/installation.env
+fi
+case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|ngrok) ;; *) die "Unknown profile";; esac
+if [[ $mode != --update && -e $state/update-restart-required ]]; then
+  die "Finish the previous update with --update first"
+fi
+marker=$state/restart-required
+[[ $mode != --update ]] || marker=$state/update-restart-required
 if [[ -f $manifest ]]; then
   [[ $(head -n1 "$manifest") == "$profile" ]] || die "Uninstall before changing profile"
 fi
@@ -49,12 +64,33 @@ apply(){
     stage=$(mktemp "$(dirname "$dst")/.host-mcp.XXXXXX")
     install -m "${modes[i]}" "${sources[i]}" "$stage" || { rm -f "$stage"; return 1; }
     owned "$dst" || printf '%s\n' "$dst" >> "$manifest"
-    touch "$state/restart-required"
+    touch "$marker"
     mv -fT "$stage" "$dst"
     changed=1
   done
-  if [[ $changed == 1 ]]; then touch "$state/restart-required"; fi
+  if [[ $changed == 1 ]]; then touch "$marker"; fi
 }
+if [[ $mode == --update ]]; then
+  # Update only the application and its uninstall helper, never ingress.
+  for dst in "$bin/host-mcp" "$share/uninstall.sh" "$conf/config.env"; do
+    owned "$dst" && [[ -f $dst && ! -L $dst ]] || die "Missing managed file: $dst"
+  done
+  if [[ $profile != binary ]]; then
+    dst=$units/host-mcp.service
+    owned "$dst" && [[ -f $dst && ! -L $dst ]] || die "Missing managed unit"
+    systemctl --user show-environment >/dev/null || die "User systemd unavailable"
+  fi
+  put uninstall.sh "$share/uninstall.sh" 755
+  put host-mcp "$bin/host-mcp" 755
+  apply
+  if [[ $profile != binary ]]; then
+    if [[ -f $marker ]]; then systemctl --user restart host-mcp.service; fi
+    systemctl --user is-active --quiet host-mcp.service || die "Service not active: host-mcp"
+  fi
+  rm -f "$marker"
+  echo "Updated Host MCP ($profile); configuration and ingress preserved"
+  exit 0
+fi
 put uninstall.sh "$share/uninstall.sh" 755
 put host-mcp "$bin/host-mcp" 755
 effective=$conf/config.env
@@ -174,4 +210,4 @@ for svc in "${services[@]}"; do
   systemctl --user is-active --quiet "$svc.service" || die "Service not active: $svc"
 done
 rm -f "$state/restart-required"
-echo "Installed $profile. For boot persistence check loginctl show-user \"$USER\" -p Linger."
+echo "Installed $profile. For boot persistence check loginctl show-user \"$(id -un)\" -p Linger."
