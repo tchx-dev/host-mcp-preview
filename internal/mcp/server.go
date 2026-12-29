@@ -25,7 +25,8 @@ func NewHandlerWithAuth(root string, disabled map[string]bool, protection *appau
 		return nil, nil, e
 	}
 	m := session.New(logger)
-	s := mcp.NewServer(&mcp.Implementation{Name: "host-mcp", Version: "0.1.0-dev"}, &mcp.ServerOptions{Logger: logging.AtLeast(logger, slog.LevelWarn).With("component", "mcp_sdk")})
+	s := mcp.NewServer(&mcp.Implementation{Name: "host-mcp", Version: "0.1.0-dev"}, &mcp.ServerOptions{Instructions: serverInstructions, Logger: logging.AtLeast(logger, slog.LevelWarn).With("component", "mcp_sdk")})
 	register(s, disabled, f, m, root, logger)
+	registerContext(s)
 	return transport.HTTPWithAuth(s, protection, logger), func() { m.Close(); f.Close() }, nil
 }
