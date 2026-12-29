@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
+	"path/filepath"
 	"syscall"
 )
 
@@ -17,7 +19,11 @@ type Process struct {
 func Start(command, cwd string, tty bool, output io.Writer) (*Process, error) {
 	cmd := exec.Command("bash", "-c", command)
 	cmd.Dir = cwd
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "TERM=xterm", "LANG=C.UTF-8"}
+	env, err := userEnvironment(tty)
+	if err != nil {
+		return nil, err
+	}
+	cmd.Env = env
 	p := &Process{cmd: cmd}
 	if tty {
 		f, e := pty.Start(cmd)
@@ -52,3 +58,19 @@ func (p *Process) Wait(output io.Writer) (int, error) {
 func (p *Process) Kill() error { return syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL) }
 
 func (p *Process) PID() int { return p.cmd.Process.Pid }
+
+// userEnvironment provides a usable user context without copying service secrets.
+func userEnvironment(tty bool) ([]string, error) {
+	u, err := user.Current()
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(u.HomeDir, ".local", "bin") + ":" + filepath.Join(u.HomeDir, "bin") + ":/usr/local/bin:/usr/bin:/bin"
+	env := []string{"HOME=" + u.HomeDir, "USER=" + u.Username, "LOGNAME=" + u.Username, "PATH=" + path, "SHELL=/bin/bash", "LANG=C.UTF-8"}
+	if tty {
+		env = append(env, "TERM=xterm-256color")
+	} else {
+		env = append(env, "TERM=dumb")
+	}
+	return env, nil
+}
