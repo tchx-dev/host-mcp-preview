@@ -1,0 +1,32 @@
+services:
+  traefik:
+    image: traefik:v3.7.22
+    command:
+      - --providers.file.filename=/etc/traefik/dynamic.yaml
+      - --entrypoints.web.address=:80
+      - --api.dashboard=false
+    configs:
+      - source: traefik-routing
+        target: /etc/traefik/dynamic.yaml
+    networks: [default]
+  cloudflared:
+    image: cloudflare/cloudflared:latest@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARED_TUNNEL_TOKEN:?set CLOUDFLARED_TUNNEL_TOKEN}"
+    depends_on: [traefik]
+
+configs:
+  traefik-routing:
+    content: |
+      http:
+        routers:
+          host-mcp:
+            rule: 'Host(`${TRAEFIK_HOST:?set TRAEFIK_HOST}`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource/mcp`))'
+            entryPoints: [web]
+            service: host-mcp
+        services:
+          host-mcp:
+            loadBalancer:
+              servers:
+                - url: http://host-mcp:8080

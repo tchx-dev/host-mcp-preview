@@ -1,0 +1,14 @@
+services:
+  host-mcp:
+    networks: [ingress]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-host-mcp}.rule=Host(`${TRAEFIK_HOST:?set TRAEFIK_HOST}`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource/mcp`))"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-host-mcp}.entrypoints=${TRAEFIK_ENTRYPOINT:?set TRAEFIK_ENTRYPOINT}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-host-mcp}.service=${COMPOSE_PROJECT_NAME:-host-mcp}"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME:-host-mcp}.loadbalancer.server.port=8080"
+networks:
+  ingress:
+    external: true
+    name: "${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK}"

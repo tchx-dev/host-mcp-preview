@@ -1,0 +1,22 @@
+services:
+  host-mcp:
+    extends:
+      file: ../../compose.yaml
+      service: host-mcp
+    build:
+      context: ../..
+    environment:
+      HOST_MCP_AUTH_MODE: none
+  systemd-test:
+    build:
+      context: ../..
+      dockerfile: tests/deployment/systemd/Dockerfile
+      args:
+        HOST_MCP_TEST_BASE: ${HOST_MCP_TEST_BASE:-host-mcp:test-base}
+    network_mode: none
+    cgroup: private
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    stop_grace_period: 30s

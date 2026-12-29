@@ -1,0 +1,24 @@
+[Unit]
+Description=Host MCP server
+After=network.target
+
+[Service]
+Type=simple
+User=host-mcp
+Group=host-mcp
+WorkingDirectory=/var/lib/host-mcp
+StateDirectory=host-mcp
+ExecStart=/usr/local/bin/host-mcp
+EnvironmentFile=-/etc/host-mcp/auth.env
+Environment=HOST_MCP_ROOT=/var/lib/host-mcp
+Environment=HOST_MCP_LISTEN=127.0.0.1:8080
+Environment=HOST_MCP_LOG_LEVEL=info
+Environment=HOST_MCP_LOG_FORMAT=json
+StandardOutput=journal
+StandardError=journal
+LogNamespace=host-mcp
+Restart=on-failure
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

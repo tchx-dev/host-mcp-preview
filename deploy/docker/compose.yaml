@@ -1,0 +1,26 @@
+services:
+  host-mcp:
+    image: "@HOST_MCP_IMAGE@"
+    init: true
+    environment:
+      HOME: /workspace
+      HOST_MCP_ROOT: /workspace
+      HOST_MCP_AUTH_MODE: ${HOST_MCP_AUTH_MODE:-oauth}
+      HOST_MCP_AUTH_ISSUER: ${HOST_MCP_AUTH_ISSUER:-}
+      HOST_MCP_AUTH_RESOURCE: ${HOST_MCP_AUTH_RESOURCE:-}
+      HOST_MCP_AUTH_CLIENT_ID: ${HOST_MCP_AUTH_CLIENT_ID:-}
+      HOST_MCP_AUTH_REQUIRED_SCOPES: ${HOST_MCP_AUTH_REQUIRED_SCOPES:-}
+      HOST_MCP_LISTEN: ${HOST_MCP_LISTEN:-0.0.0.0:8080}
+      HOST_MCP_LOG_LEVEL: ${HOST_MCP_LOG_LEVEL:-info}
+      HOST_MCP_LOG_FORMAT: ${HOST_MCP_LOG_FORMAT:-json}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - workspace:/workspace
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
+volumes:
+  workspace:

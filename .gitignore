@@ -1,0 +1,7 @@
+/bin/
+/host-mcp
+/configs/host-mcp.yaml
+.env
+*.log
+
+/dist/

@@ -1,0 +1,9 @@
+[Unit]
+Description=Host MCP
+[Service]
+ExecStart=%h/.local/bin/host-mcp
+WorkingDirectory=%h
+UnsetEnvironment=HOST_MCP_AUTH_MODE HOST_MCP_AUTH_ISSUER HOST_MCP_AUTH_RESOURCE HOST_MCP_AUTH_CLIENT_ID HOST_MCP_AUTH_REQUIRED_SCOPES HOST_MCP_LISTEN HOST_MCP_ROOT HOST_MCP_DISABLED_TOOLS HOST_MCP_LOG_LEVEL HOST_MCP_LOG_FORMAT
+Restart=on-failure
+[Install]
+WantedBy=default.target

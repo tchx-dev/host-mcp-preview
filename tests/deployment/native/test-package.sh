@@ -1,0 +1,72 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state"
+mkdir -p "$HOME"
+tar -xzf dist/host-mcp-linux-amd64.tar.gz -C "$tmp"
+cd "$tmp/host-mcp"
+cp env.example .env
+./install.sh
+./install.sh
+test -x "$HOME/.local/bin/host-mcp"
+test -f "$XDG_CONFIG_HOME/host-mcp/config.env"
+./uninstall.sh --purge
+test ! -e "$HOME/.local/bin/host-mcp"
+test ! -e "$XDG_CONFIG_HOME/host-mcp/config.env"
+./uninstall.sh
+# Unmanaged executable must not be overwritten or registered.
+printf 'unmanaged\n' > "$HOME/.local/bin/host-mcp"
+if ./install.sh; then echo "Expected conflict" >&2; exit 1; fi
+grep -Fxq unmanaged "$HOME/.local/bin/host-mcp"
+test ! -e "$XDG_STATE_HOME/host-mcp/installation.env"
+rm "$HOME/.local/bin/host-mcp"
+# Missing provider configuration must fail before installing files.
+sed -i 's/INSTALL_PROFILE=binary/INSTALL_PROFILE=traefik/' .env
+sed -i "s@^TRAEFIK_URL=.*@TRAEFIK_URL=https://invalid.example/traefik@" .env
+mkdir -p "$tmp/mock"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/mock/systemctl"
+chmod +x "$tmp/mock/systemctl"
+if PATH="$tmp/mock:$PATH" ./install.sh; then echo "Expected missing provider" >&2; exit 1; fi
+test ! -e "$HOME/.local/bin/host-mcp"
+test ! -e "$XDG_STATE_HOME/host-mcp/installation.env"
+sed -i 's/INSTALL_PROFILE=traefik/INSTALL_PROFILE=binary/;s@^TRAEFIK_URL=.*@TRAEFIK_URL=@' .env
+./install.sh
+before=$(stat -c %i "$HOME/.local/bin/host-mcp")
+./install.sh
+test "$before" = "$(stat -c %i "$HOME/.local/bin/host-mcp")"
+./uninstall.sh
+test -f "$XDG_CONFIG_HOME/host-mcp/config.env"
+# Exercise service orchestration without contacting the host user manager.
+cat > "$tmp/mock/systemctl" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >> "$MOCK_LOG"
+case "$2" in
+  restart) [[ ! -e "$MOCK_FAIL" ]] || exit 1;;
+esac
+exit 0
+MOCK
+export MOCK_LOG="$tmp/systemctl.log" MOCK_FAIL="$tmp/fail"
+export PATH="$tmp/mock:$PATH"
+for provider in traefik cloudflared ngrok; do
+  printf '#!/bin/sh\nexit 0\n' > "ingress/$provider/$provider"
+  chmod +x "ingress/$provider/$provider"
+  (cd "ingress/$provider"; sha256sum "$provider" > SHA256SUMS)
+done
+for profile in standalone traefik cloudflared traefik-cloudflared ngrok; do
+  rm -f "$XDG_CONFIG_HOME/host-mcp/config.env"
+  cp env.example .env
+  sed -i "s/INSTALL_PROFILE=binary/INSTALL_PROFILE=$profile/;s/^CLOUDFLARED_TUNNEL_TOKEN=.*/CLOUDFLARED_TUNNEL_TOKEN=test/;s/^NGROK_AUTHTOKEN=.*/NGROK_AUTHTOKEN=test/" .env
+  touch "$MOCK_FAIL"
+  if ./install.sh; then echo "Expected restart failure" >&2; exit 1; fi
+  test -f "$XDG_STATE_HOME/host-mcp/restart-required"
+  rm "$MOCK_FAIL"
+  ./install.sh
+  test ! -e "$XDG_STATE_HOME/host-mcp/restart-required"
+  : > "$MOCK_LOG"
+  ./install.sh
+  if grep -E 'restart|daemon-reload' "$MOCK_LOG"; then exit 1; fi
+  ./uninstall.sh --purge
+  test ! -e "$HOME/.local/bin/host-mcp"
+  test ! -e "$XDG_CONFIG_HOME/systemd/user/host-mcp.service"
+done

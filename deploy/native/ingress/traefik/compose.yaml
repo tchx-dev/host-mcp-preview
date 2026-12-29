@@ -1,0 +1,7 @@
+services:
+  traefik:
+    image: traefik:v3.7.22
+    network_mode: host
+    command: ["--entrypoints.web.address=127.0.0.1:8081", "--providers.file.filename=/etc/traefik/dynamic.yaml"]
+    volumes:
+      - ./dynamic.yaml:/etc/traefik/dynamic.yaml:ro

@@ -1,0 +1,6 @@
+tunnel: example-tunnel-uuid
+credentials-file: /absolute/path/to/tunnel.json
+ingress:
+  - hostname: host.example.com
+    service: http://127.0.0.1:8080
+  - service: http_status:404

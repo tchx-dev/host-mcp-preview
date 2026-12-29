@@ -1,0 +1,4 @@
+*
+!dist/
+!dist/host-mcp-linux-amd64
+!dist/host-mcp-linux-arm64

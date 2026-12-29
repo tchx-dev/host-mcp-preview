@@ -1,0 +1,7 @@
+services:
+  ngrok:
+    image: ngrok/ngrok:3@sha256:4df1fd68f6dfbcea2e43febba850269c308ae5cae6bc4f64486d17e818e39bb9
+    network_mode: host
+    command: ["http", "--url=https://${NGROK_DOMAIN:?set domain}", "http://127.0.0.1:8080"]
+    environment:
+      NGROK_AUTHTOKEN: "${NGROK_AUTHTOKEN:?set token}"
