@@ -3,9 +3,9 @@
 Host MCP runs as the current Linux user. It inherits that user's permissions;
 the filesystem root is not a command sandbox. Use a trusted operator account.
 
-See [release installer](installer.md) for binary or fully native profiles.
-For existing ingress or hybrid setups install the standalone profile and
-configure ingress manually. No installer manages Docker.
+See [release installer](installer.md) for native profiles and the automated
+traefik-cloudflared-docker profile. Other hybrid setups and existing ingress
+use standalone with manual ingress configuration. See [ingress compatibility](ingress.md).
 
 ## Ingress combinations
 

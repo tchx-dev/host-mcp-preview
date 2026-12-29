@@ -15,7 +15,7 @@ chmod 600 .env
 ```
 
 Profiles: binary (default), standalone (user systemd), traefik, cloudflared,
-traefik-cloudflared, ngrok. All automated profiles are native. The binary
+traefik-cloudflared, ngrok, traefik-cloudflared-docker. Host MCP is native in all these profiles. The binary
 profile does not start a service. Configure OAuth before starting any service.
 The installer reads literal KEY=value entries, not shell code. Existing
 Host MCP config.env is preserved; edit it directly for subsequent changes.
@@ -83,3 +83,68 @@ run its original installer with the original .env and profile. This is a
 manual downgrade, not automatic rollback; check configuration compatibility.
 To upgrade ingress providers or service definitions, use the full installer
 with the original profile and reviewed .env instead.
+
+## Native Host MCP with Docker ingress
+
+Set INSTALL_PROFILE=traefik-cloudflared-docker, configure OAuth,
+TRAEFIK_HOST and CLOUDFLARED_TUNNEL_TOKEN in .env. Docker Engine and
+Compose v2 with --wait support must already be installed and accessible.
+This Linux profile uses host networking for both ingress containers:
+Host MCP listens on 127.0.0.1:8080 and Traefik on 127.0.0.1:8081
+(defaults). No host ports are published. Traefik uses the local Docker socket for discovery.
+Configure the remotely managed Cloudflare route to http://127.0.0.1:8081
+and preserve the public Host for Traefik routing. Traefik rewrites the
+upstream Host. See [Ingress compatibility](ingress.md).
+
+The installer manages a dedicated Compose project derived from the
+configuration directory. It stores Compose and ingress settings there,
+starts the native service and runs Compose up. Container restart policies
+provide boot persistence when Docker starts; enable user lingering separately.
+Use --update for Host MCP-only upgrades; rerun the full installer with the
+original profile to update the Compose template. Uninstall stops the
+managed Compose project; --purge removes managed credentials/configuration.
+No Docker installation, DNS or tunnel provisioning is performed.
+Review Compose status and test the public authenticated MCP connection.
+
+This same-user profile is for trusted operators only. Docker access can
+grant root-equivalent privileges, and Host MCP can read files available to
+its user, including tunnel credentials. For customer VMs requiring
+administrative isolation, provision ingress under a separate administrator
+and install Host MCP with standalone under the restricted account instead.
+
+### Publish additional Docker applications
+
+The hybrid profile enables the file and Docker providers together.
+Containers are not exposed by default. Attach applications to the shared
+external bridge network host-mcp-ingress and explicitly opt in:
+
+```yaml
+services:
+  app:
+    image: nginx:alpine
+    networks: [ingress]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: host-mcp-ingress
+      traefik.http.routers.myapp.rule: Host(`app.example.com`)
+      traefik.http.routers.myapp.entrypoints: web
+      traefik.http.services.myapp.loadbalancer.server.port: "80"
+networks:
+  ingress:
+    external: true
+    name: host-mcp-ingress
+```
+
+Create a corresponding Cloudflare public hostname pointing to the same
+Traefik loopback origin. Preserve the public Host header. Application
+authentication is the application owner's responsibility; Host MCP OAuth
+does not protect other routers. Traefik uses host networking and reaches
+container IPs on the local bridge without publishing application ports.
+The shared network is intentionally retained on uninstall to avoid
+disrupting unrelated applications.
+
+The Docker socket is mounted read-only, which does NOT restrict Docker
+API operations. This is a trusted single-operator configuration, not a
+security boundary. A restricted socket proxy and administrative separation
+are future hardening work; do not use this configuration for mutually
+untrusted tenants.

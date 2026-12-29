@@ -31,9 +31,9 @@ while IFS= read -r line || [[ -n $line ]]; do
   cfg[$key]=$val
 done < .env
 profile=${cfg[INSTALL_PROFILE]:-binary}
-case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|ngrok) ;; *) die "Unknown profile";; esac
+case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|traefik-cloudflared-docker|ngrok) ;; *) die "Unknown profile";; esac
 fi
-case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|ngrok) ;; *) die "Unknown profile";; esac
+case "$profile" in binary|standalone|traefik|cloudflared|traefik-cloudflared|traefik-cloudflared-docker|ngrok) ;; *) die "Unknown profile";; esac
 if [[ $mode != --update && -e $state/update-restart-required ]]; then
   die "Finish the previous update with --update first"
 fi
@@ -175,7 +175,7 @@ if [[ $profile == traefik || $profile == traefik-cloudflared ]]; then
   provider traefik
   host=${cfg[TRAEFIK_HOST]:-}; addr=${cfg[TRAEFIK_LISTEN]:-127.0.0.1:8081}
   [[ $host =~ ^[a-zA-Z0-9.-]+$ && $addr =~ ^127\.0\.0\.1:[0-9]+$ ]] || die "Invalid Traefik host/listen"
-  printf 'http:\n  routers:\n    host-mcp:\n      rule: "Host(`%s`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource/mcp`))"\n      service: host-mcp\n  services:\n    host-mcp:\n      loadBalancer:\n        servers:\n          - url: http://%s\n' "$host" "$listen" > "$tmp/dynamic"
+  printf 'http:\n  routers:\n    host-mcp:\n      rule: "Host(`%s`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource/mcp`))"\n      service: host-mcp\n  services:\n    host-mcp:\n      loadBalancer:\n        passHostHeader: false\n        servers:\n          - url: http://%s\n' "$host" "$listen" > "$tmp/dynamic"
   [[ ! -L $conf/traefik.yaml ]] || die "Refusing symlink provider config"
   [[ -e $conf/traefik.yaml ]] || put "$tmp/dynamic" "$conf/traefik.yaml" 600
   unit traefik "\"$share/bin/traefik\" --entrypoints.web.address=$addr --providers.file.filename=\"$conf/traefik.yaml\""
@@ -188,6 +188,31 @@ if [[ $profile == cloudflared || $profile == traefik-cloudflared ]]; then
   [[ ! -L $conf/cloudflared.token ]] || die "Refusing symlink provider config"
   [[ -e $conf/cloudflared.token ]] || put "$tmp/token" "$conf/cloudflared.token" 600
   unit cloudflared "\"$share/bin/cloudflared\" tunnel --no-autoupdate run --token-file \"$conf/cloudflared.token\""
+fi
+if [[ $profile == traefik-cloudflared-docker ]]; then
+  host=${cfg[TRAEFIK_HOST]:-}; addr=${cfg[TRAEFIK_LISTEN]:-127.0.0.1:8081}
+  token=${cfg[CLOUDFLARED_TUNNEL_TOKEN]:-}
+  [[ $host =~ ^[a-zA-Z0-9.-]+$ && $addr =~ ^127\.0\.0\.1:[0-9]+$ && $addr != "$listen" ]] || die "Invalid Traefik host/listen"
+  [[ $token =~ ^[A-Za-z0-9_+=/-]+$ ]] || die "Missing or invalid tunnel token"
+  docker compose version >/dev/null
+  docker info >/dev/null
+  project=host-mcp-$(printf '%s' "$conf" | sha256sum | cut -c1-16)
+  if [[ ! -f $manifest ]]; then
+    [[ -z $(docker ps -aq --filter "label=com.docker.compose.project=$project") ]] || die "Existing unmanaged Compose project"
+  fi
+  sed "s/__LISTEN__/$addr/g" ingress/traefik-cloudflared-docker/compose.yaml > "$tmp/docker-compose.yaml"
+  printf 'http:\n  routers:\n    host-mcp:\n      rule: "Host(`%s`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource/mcp`))"\n      service: host-mcp\n  services:\n    host-mcp:\n      loadBalancer:\n        passHostHeader: false\n        servers:\n          - url: http://%s\n' "$host" "$listen" > "$tmp/docker-traefik.yaml"
+  printf 'TUNNEL_TOKEN=%s\n' "$token" > "$tmp/docker-cloudflared.env"
+  for file in docker-compose.yaml docker-traefik.yaml docker-cloudflared.env; do
+    [[ ! -L $conf/$file ]] || die "Refusing symlink: $conf/$file"
+    if [[ -e $conf/$file ]]; then
+      [[ -f $conf/$file ]] || die "Not a regular file: $conf/$file"
+      if [[ $file == docker-compose.yaml ]]; then owned "$conf/$file" || die "Existing unmanaged file: $conf/$file"; fi
+    fi
+    if [[ $file == docker-compose.yaml || ! -e $conf/$file ]]; then
+      put "$tmp/$file" "$conf/$file" 600
+    fi
+  done
 fi
 if [[ $profile == ngrok ]]; then
   provider ngrok
@@ -209,5 +234,10 @@ for svc in "${services[@]}"; do
   fi
   systemctl --user is-active --quiet "$svc.service" || die "Service not active: $svc"
 done
+if [[ $profile == traefik-cloudflared-docker ]]; then
+  docker network inspect host-mcp-ingress >/dev/null 2>&1 || docker network create --driver bridge host-mcp-ingress >/dev/null
+  docker compose -p "$project" -f "$conf/docker-compose.yaml" config --quiet
+  docker compose -p "$project" -f "$conf/docker-compose.yaml" up -d --wait
+fi
 rm -f "$state/restart-required"
 echo "Installed $profile. For boot persistence check loginctl show-user \"$(id -un)\" -p Linger."

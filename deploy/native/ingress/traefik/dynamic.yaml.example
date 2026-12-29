@@ -6,5 +6,6 @@ http:
   services:
     host-mcp:
       loadBalancer:
+        passHostHeader: false
         servers:
           - url: http://127.0.0.1:8080

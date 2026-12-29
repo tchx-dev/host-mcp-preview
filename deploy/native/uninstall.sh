@@ -10,6 +10,12 @@ manifest=$state/installation.env
 [[ -f $manifest ]] || exit 0
 exec 9>"$state/lock"; flock -n 9
 mapfile -t files < <(tail -n +2 "$manifest")
+if [[ $(head -n1 "$manifest") == traefik-cloudflared-docker ]]; then
+  project=host-mcp-$(printf '%s' "$conf" | sha256sum | cut -c1-16)
+  if grep -Fxq "$conf/docker-compose.yaml" "$manifest" && [[ -f $conf/docker-compose.yaml && ! -L $conf/docker-compose.yaml ]]; then
+    docker compose -p "$project" -f "$conf/docker-compose.yaml" down
+  fi
+fi
 # Stop ingress before the backend.
 for ((i=${#files[@]}-1; i>=0; i--)); do
   f=${files[i]}
@@ -23,7 +29,8 @@ done
 for f in "${files[@]}"; do
   case "$f" in
     "$HOME/.local/bin/host-mcp"|"$share/bin/traefik"|"$share/bin/cloudflared"|"$share/bin/ngrok") rm -f -- "$f";;
-    "$conf/config.env"|"$conf/traefik.yaml"|"$conf/cloudflared.token"|"$conf/ngrok.yaml") if [[ ${1:-} == --purge ]]; then rm -f -- "$f"; fi;;
+    "$conf/docker-compose.yaml") rm -f -- "$f";;
+    "$conf/docker-traefik.yaml"|"$conf/docker-cloudflared.env"|"$conf/config.env"|"$conf/traefik.yaml"|"$conf/cloudflared.token"|"$conf/ngrok.yaml") if [[ ${1:-} == --purge ]]; then rm -f -- "$f"; fi;;
   esac
 done
 if [[ $(head -n1 "$manifest") != binary ]]; then systemctl --user daemon-reload; fi

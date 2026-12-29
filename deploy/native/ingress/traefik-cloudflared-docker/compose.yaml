@@ -1,0 +1,16 @@
+services:
+  traefik:
+    image: traefik:v3.7.22
+    network_mode: host
+    restart: unless-stopped
+    command: ["--entrypoints.web.address=__LISTEN__", "--providers.file.filename=/etc/traefik/dynamic.yaml", "--api.dashboard=false", "--providers.docker=true", "--providers.docker.exposedbydefault=false", "--providers.docker.network=host-mcp-ingress"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./docker-traefik.yaml:/etc/traefik/dynamic.yaml:ro
+  cloudflared:
+    image: cloudflare/cloudflared:latest@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    network_mode: host
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file: ./docker-cloudflared.env
+    depends_on: [traefik]
