@@ -12,8 +12,15 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/host-mcp
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 share=${XDG_DATA_HOME:-$HOME/.local/share}/host-mcp
 state=${XDG_STATE_HOME:-$HOME/.local/state}/host-mcp
+# Lock the stable state parent directory, not a file removed by purge.
+mkdir -p "$(dirname "$state")"
+exec 9<"$(dirname "$state")"; flock -n 9 || die "Another installation is running"
 mkdir -p "$bin" "$conf" "$share" "$state"
-exec 9>"$state/lock"; flock -n 9 || die "Another installation is running"
+# Coordinate with an existing legacy installation during migration.
+if [[ -e $state/lock ]]; then
+  [[ -f $state/lock && ! -L $state/lock ]] || die "Invalid legacy lock"
+  exec 8<"$state/lock"; flock -n 8 || die "Another installation is running"
+fi
 manifest=$state/installation.env
 if [[ $mode == --update ]]; then
   [[ -f $manifest && ! -L $manifest ]] || die "No managed installation"

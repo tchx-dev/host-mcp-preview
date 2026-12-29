@@ -7,8 +7,13 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/host-mcp
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 share=${XDG_DATA_HOME:-$HOME/.local/share}/host-mcp
 manifest=$state/installation.env
-[[ -f $manifest ]] || exit 0
-exec 9>"$state/lock"; flock -n 9
+[[ -d $(dirname "$state") ]] || exit 0
+exec 9<"$(dirname "$state")"; flock -n 9
+[[ -f $manifest && ! -L $manifest ]] || exit 0
+if [[ -e $state/lock ]]; then
+  [[ -f $state/lock && ! -L $state/lock ]] || exit 1
+  exec 8<"$state/lock"; flock -n 8
+fi
 mapfile -t files < <(tail -n +2 "$manifest")
 if [[ $(head -n1 "$manifest") == traefik-cloudflared-docker ]]; then
   project=host-mcp-$(printf '%s' "$conf" | sha256sum | cut -c1-16)
@@ -35,4 +40,11 @@ for f in "${files[@]}"; do
 done
 if [[ $(head -n1 "$manifest") != binary ]]; then systemctl --user daemon-reload; fi
 rm -f -- "$manifest" "$state/restart-required" "$state/update-restart-required" "$share/uninstall.sh"
+if [[ ${1:-} == --purge ]]; then
+  rm -f -- "$state/lock"
+  # Never recursively remove directories that may contain user files.
+  for dir in "$share/bin" "$share" "$conf" "$state"; do
+    rmdir -- "$dir" 2>/dev/null || true
+  done
+fi
 echo "Uninstalled managed resources; user data preserved."

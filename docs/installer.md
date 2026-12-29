@@ -148,3 +148,11 @@ API operations. This is a trusted single-operator configuration, not a
 security boundary. A restricted socket proxy and administrative separation
 are future hardening work; do not use this configuration for mutually
 untrusted tenants.
+
+### Purge cleanup
+
+Use `uninstall.sh --purge` to remove managed configuration, state, binaries,
+and empty Host MCP directories. User-created files (including backups) and
+shared Docker networks are preserved. Install, update, and uninstall lock the
+XDG state parent directory without creating a persistent lock file. Do not
+run older installer bundles concurrently with newer bundles during migration.
