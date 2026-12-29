@@ -102,3 +102,33 @@ for profile in binary standalone traefik cloudflared traefik-cloudflared ngrok; 
   ./uninstall.sh --purge
 done
 if ./install.sh --update; then echo "Expected missing installation" >&2; exit 1; fi
+
+# Hybrid profile: mock lifecycle, validate the real generated Compose separately.
+cat > "$tmp/mock/docker" <<'MOCK'
+#!/bin/bash
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+exit 0
+MOCK
+chmod +x "$tmp/mock/docker"
+export DOCKER_LOG="$tmp/docker.log"
+rm -f "$XDG_CONFIG_HOME/host-mcp/config.env"
+cp env.example .env
+sed -i 's/INSTALL_PROFILE=binary/INSTALL_PROFILE=traefik-cloudflared-docker/;s/^CLOUDFLARED_TUNNEL_TOKEN=.*/CLOUDFLARED_TUNNEL_TOKEN=test/' .env
+./install.sh
+conf="$XDG_CONFIG_HOME/host-mcp"
+grep -Fq 'passHostHeader: false' "$conf/docker-traefik.yaml"
+grep -Fq '127.0.0.1:8081' "$conf/docker-compose.yaml"
+test "$(stat -c %a "$conf/docker-cloudflared.env")" = 600
+grep -Fq 'providers.docker.exposedbydefault=false' "$conf/docker-compose.yaml"
+grep -Fq 'network inspect host-mcp-ingress' "$DOCKER_LOG"
+grep -Fq 'up -d --wait' "$DOCKER_LOG"
+# Use the real Compose parser, not the mock.
+PATH="${PATH#*:}" docker compose -f "$conf/docker-compose.yaml" config --quiet
+: > "$DOCKER_LOG"
+rm .env
+./install.sh --update
+test ! -s "$DOCKER_LOG"
+./uninstall.sh --purge
+grep -q ' down$' "$DOCKER_LOG"
+test ! -e "$conf/docker-compose.yaml"
+test ! -e "$conf/docker-cloudflared.env"
