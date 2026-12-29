@@ -54,3 +54,32 @@ never removed. The installer stages replacements before applying them and restar
 services when installed files change. Repeat the same profile after a failed
 installation to resume. Configuration edits are preserved; restart services
 explicitly after editing configuration. Review service status after installation.
+
+## Update an existing installation
+
+Download and verify the new architecture-specific archive as above, then
+extract it into a fresh directory. Run from the new bundle:
+
+```sh
+./install.sh --update
+```
+
+No .env or original bundle is needed. The installer reads the existing
+installation manifest (including installations created by v1.0.0), checks
+ownership, and atomically replaces the Host MCP executable and uninstall
+helper. Existing configuration, provider binaries, tokens and systemd units
+are preserved. Only Host MCP is restarted when files change; binary mode
+does not restart anything. A failed restart leaves a retry marker; rerun
+the same update to retry. Finish any incomplete full installation first.
+Run as the original user with the same XDG directories.
+
+Check service status and the configured local /healthz endpoint after the
+update. Active systemd status alone does not prove readiness. Restarting
+Host MCP ends active execution sessions; use SSH or another independent
+management connection, not the instance being updated.
+
+To revert, use a verified older bundle with --update support, or for v1.0.0
+run its original installer with the original .env and profile. This is a
+manual downgrade, not automatic rollback; check configuration compatibility.
+To upgrade ingress providers or service definitions, use the full installer
+with the original profile and reviewed .env instead.
