@@ -67,6 +67,9 @@ for profile in standalone traefik cloudflared traefik-cloudflared ngrok; do
   ./install.sh
   if grep -E 'restart|daemon-reload' "$MOCK_LOG"; then exit 1; fi
   ./uninstall.sh --purge
+  test ! -e "$XDG_STATE_HOME/host-mcp"
+  test ! -e "$XDG_CONFIG_HOME/host-mcp"
+  test ! -e "$XDG_DATA_HOME/host-mcp"
   test ! -e "$HOME/.local/bin/host-mcp"
   test ! -e "$XDG_CONFIG_HOME/systemd/user/host-mcp.service"
 done
@@ -100,6 +103,9 @@ for profile in binary standalone traefik cloudflared traefik-cloudflared ngrok; 
   ./install.sh --update
   cmp host-mcp "$HOME/.local/bin/host-mcp"
   ./uninstall.sh --purge
+  test ! -e "$XDG_STATE_HOME/host-mcp"
+  test ! -e "$XDG_CONFIG_HOME/host-mcp"
+  test ! -e "$XDG_DATA_HOME/host-mcp"
 done
 if ./install.sh --update; then echo "Expected missing installation" >&2; exit 1; fi
 
@@ -132,3 +138,26 @@ test ! -s "$DOCKER_LOG"
 grep -q ' down$' "$DOCKER_LOG"
 test ! -e "$conf/docker-compose.yaml"
 test ! -e "$conf/docker-cloudflared.env"
+
+test ! -e "$XDG_STATE_HOME/host-mcp"
+test ! -e "$XDG_CONFIG_HOME/host-mcp"
+test ! -e "$XDG_DATA_HOME/host-mcp"
+
+# Preserve user files and remove the legacy lock while holding the parent lock.
+cp env.example .env
+./install.sh
+touch "$XDG_STATE_HOME/host-mcp/lock"
+printf 'user backup\n' > "$XDG_CONFIG_HOME/host-mcp/config.env.bak"
+(
+  flock -n 7
+  if ./uninstall.sh --purge; then exit 1; fi
+  if ./install.sh; then exit 1; fi
+) 7<"$XDG_STATE_HOME"
+./uninstall.sh --purge
+test ! -e "$XDG_STATE_HOME/host-mcp"
+test ! -e "$XDG_DATA_HOME/host-mcp"
+test "$(cat "$XDG_CONFIG_HOME/host-mcp/config.env.bak")" = "user backup"
+test ! -e "$XDG_CONFIG_HOME/host-mcp/config.env"
+./install.sh
+./uninstall.sh --purge
+test ! -e "$XDG_STATE_HOME/host-mcp"
