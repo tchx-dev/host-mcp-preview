@@ -119,6 +119,8 @@ conf="$XDG_CONFIG_HOME/host-mcp"
 grep -Fq 'passHostHeader: false' "$conf/docker-traefik.yaml"
 grep -Fq '127.0.0.1:8081' "$conf/docker-compose.yaml"
 test "$(stat -c %a "$conf/docker-cloudflared.env")" = 600
+grep -Fq 'providers.docker.exposedbydefault=false' "$conf/docker-compose.yaml"
+grep -Fq 'network inspect host-mcp-ingress' "$DOCKER_LOG"
 grep -Fq 'up -d --wait' "$DOCKER_LOG"
 # Use the real Compose parser, not the mock.
 PATH="${PATH#*:}" docker compose -f "$conf/docker-compose.yaml" config --quiet

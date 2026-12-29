@@ -235,6 +235,7 @@ for svc in "${services[@]}"; do
   systemctl --user is-active --quiet "$svc.service" || die "Service not active: $svc"
 done
 if [[ $profile == traefik-cloudflared-docker ]]; then
+  docker network inspect host-mcp-ingress >/dev/null 2>&1 || docker network create --driver bridge host-mcp-ingress >/dev/null
   docker compose -p "$project" -f "$conf/docker-compose.yaml" config --quiet
   docker compose -p "$project" -f "$conf/docker-compose.yaml" up -d --wait
 fi
