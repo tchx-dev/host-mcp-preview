@@ -19,6 +19,17 @@ Single process manager, short or long commands, bounded combined output with cur
 optional PTY, process group termination, in-memory sessions. Host backend only.
 Sandbox backend is future work. No process recovery after restart.
 
+Commands receive a minimal user environment derived from the OS account: HOME,
+USER, LOGNAME, SHELL (Bash), user bin directories and system PATH, LANG and
+mode-specific TERM. Arbitrary service environment variables are not inherited.
+This is not a security sandbox.
+
+Commands remain non-interactive Bash commands by default, even with a PTY.
+For a persistent interactive login shell, call exec_command with command
+`exec bash -il` and tty=true, then use write_stdin and poll_session with the
+returned session ID. Shell startup files may customize PATH and other settings.
+Separate exec_command calls do not share shell state. Session timeouts still apply.
+
 ## Testing policy
 
 Every tool has a dedicated source file and matching test file in internal/filesystem/tools or internal/terminal/tools.
