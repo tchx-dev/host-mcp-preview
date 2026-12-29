@@ -84,3 +84,13 @@ building and running a small Go program through MCP.
 Terminal E2E tests are organized by responsibility:
 - terminal_tools_test.go: individual tool contracts, errors and basic interactions.
 - terminal_workflows_test.go: multi-tool agent workflows and resource behavior.
+
+## MCP operational context
+
+The initialize response includes server instructions. Clients supporting
+resources can read host-mcp://guides/operations for operational guidance.
+The guide includes hybrid ingress instructions only when the native
+installation manifest declares traefik-cloudflared-docker. This is not
+runtime discovery or a health check. No manifest paths or credentials are
+returned. Clients may ignore instructions or resources; tool descriptions
+remain available. No additional executable tools are introduced.
